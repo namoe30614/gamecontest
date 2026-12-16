@@ -1,0 +1,815 @@
+
+
+<!DOCTYPE html>
+
+<html lang="ko">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
+<title>당근 러너 🥕</title>
+
+<style>
+
+* { box-sizing: border-box; }
+
+body {
+
+  margin: 0;
+
+  background: #dff3ff;
+
+  font-family: Arial, sans-serif;
+
+  overflow: hidden;
+
+  touch-action: none;
+
+}
+
+#gameWrap {
+
+  width: 100vw;
+
+  height: 100dvh;
+
+  display: flex;
+
+  justify-content: center;
+
+  align-items: center;
+
+}
+
+canvas {
+
+  display: block;
+
+  width: min(100vw, 420px);
+
+  height: min(100dvh, 700px);
+
+  background: #dff3ff;
+
+  border: 3px solid white;
+
+  border-radius: 18px;
+
+}
+
+#controls {
+
+  position: fixed;
+
+  bottom: 20px;
+
+  left: 0;
+
+  width: 100%;
+
+  display: flex;
+
+  justify-content: center;
+
+  gap: 18px;
+
+  pointer-events: none;
+
+}
+
+.ctrl {
+
+  pointer-events: auto;
+
+  width: 65px;
+
+  height: 65px;
+
+  border: 0;
+
+  border-radius: 50%;
+
+  background: #ffffffdd;
+
+  font-size: 28px;
+
+  box-shadow: 0 4px 10px #789;
+
+}
+
+#startScreen {
+
+  position: fixed;
+
+  inset: 0;
+
+  background: #bde8ffdd;
+
+  display: flex;
+
+  align-items: center;
+
+  justify-content: center;
+
+}
+
+.panel {
+
+  background: white;
+
+  padding: 28px;
+
+  border-radius: 24px;
+
+  text-align: center;
+
+  width: 85%;
+
+  max-width: 340px;
+
+  box-shadow: 0 8px 25px #7898;
+
+}
+
+.panel h1 { color: #ed8b28; }
+
+.panel button {
+
+  border: 0;
+
+  background: #ffad42;
+
+  color: white;
+
+  font-size: 20px;
+
+  font-weight: bold;
+
+  padding: 13px 35px;
+
+  border-radius: 30px;
+
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div id="gameWrap">
+
+  <canvas id="game" width="420" height="700"></canvas>
+
+</div>
+
+<div id="controls">
+
+  <button class="ctrl" id="left">⬅️</button>
+
+  <button class="ctrl" id="jump">⬆️</button>
+
+  <button class="ctrl" id="right">➡️</button>
+
+</div>
+
+<div id="startScreen">
+
+  <div class="panel">
+
+    <h1>🥕 당근 러너 🐰</h1>
+
+    <p>토끼를 움직여 당근을 모아 봐!</p>
+
+    <p>장애물을 피하고 오래 살아남아!</p>
+
+    <button id="startBtn">게임 시작</button>
+
+  </div>
+
+</div>
+
+<script>
+
+const canvas = document.getElementById("game");
+
+const ctx = canvas.getContext("2d");
+
+const W = canvas.width;
+
+const H = canvas.height;
+
+let running = false;
+
+let gameOver = false;
+
+let score = 0;
+
+let frame = 0;
+
+let speed = 4;
+
+let lane = 1;
+
+let jumpTime = 0;
+
+let carrots = [];
+
+let obstacles = [];
+
+const lanes = [105, 210, 315];
+
+const bunny = {
+
+  x: lanes[1],
+
+  y: 535,
+
+  size: 42
+
+};
+
+function drawBackground() {
+
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+
+  sky.addColorStop(0, "#bdeaff");
+
+  sky.addColorStop(1, "#f5fcff");
+
+  ctx.fillStyle = sky;
+
+  ctx.fillRect(0, 0, W, H);
+
+  // 눈 덮인 산
+
+  ctx.fillStyle = "#ffffff";
+
+  ctx.beginPath();
+
+  ctx.moveTo(0, 250);
+
+  ctx.lineTo(80, 100);
+
+  ctx.lineTo(160, 250);
+
+  ctx.lineTo(250, 95);
+
+  ctx.lineTo(420, 260);
+
+  ctx.lineTo(420, 700);
+
+  ctx.lineTo(0, 700);
+
+  ctx.fill();
+
+  // 길
+
+  ctx.fillStyle = "#b8d5e8";
+
+  ctx.beginPath();
+
+  ctx.moveTo(130, 220);
+
+  ctx.lineTo(290, 220);
+
+  ctx.lineTo(420, 700);
+
+  ctx.lineTo(0, 700);
+
+  ctx.closePath();
+
+  ctx.fill();
+
+  // 길 가장자리
+
+  ctx.strokeStyle = "#ffffff";
+
+  ctx.lineWidth = 5;
+
+  ctx.beginPath();
+
+  ctx.moveTo(130, 220);
+
+  ctx.lineTo(0, 700);
+
+  ctx.moveTo(290, 220);
+
+  ctx.lineTo(420, 700);
+
+  ctx.stroke();
+
+  // 차선
+
+  ctx.strokeStyle = "#ffffffaa";
+
+  ctx.lineWidth = 3;
+
+  ctx.setLineDash([20, 22]);
+
+  ctx.beginPath();
+
+  ctx.moveTo(183, 260);
+
+  ctx.lineTo(145, 700);
+
+  ctx.moveTo(237, 260);
+
+  ctx.lineTo(275, 700);
+
+  ctx.stroke();
+
+  ctx.setLineDash([]);
+
+}
+
+function drawBunny() {
+
+  const y = bunny.y - (jumpTime > 0 ? Math.sin(jumpTime / 15 * Math.PI) * 100 : 0);
+
+  const x = bunny.x;
+
+  // 그림자
+
+  ctx.fillStyle = "#718b9b55";
+
+  ctx.beginPath();
+
+  ctx.ellipse(x, bunny.y + 35, 27, 9, 0, 0, Math.PI * 2);
+
+  ctx.fill();
+
+  // 귀
+
+  ctx.fillStyle = "#ffffff";
+
+  ctx.beginPath();
+
+  ctx.ellipse(x - 13, y - 43, 9, 29, -0.2, 0, Math.PI * 2);
+
+  ctx.ellipse(x + 13, y - 43, 9, 29, 0.2, 0, Math.PI * 2);
+
+  ctx.fill();
+
+  ctx.fillStyle = "#ffb9ca";
+
+  ctx.beginPath();
+
+  ctx.ellipse(x - 13, y - 43, 4, 21, -0.2, 0, Math.PI * 2);
+
+  ctx.ellipse(x + 13, y - 43, 4, 21, 0.2, 0, Math.PI * 2);
+
+  ctx.fill();
+
+  // 몸
+
+  ctx.fillStyle = "#ffffff";
+
+  ctx.beginPath();
+
+  ctx.ellipse(x, y + 12, 25, 31, 0, 0, Math.PI * 2);
+
+  ctx.fill();
+
+  // 얼굴
+
+  ctx.beginPath();
+
+  ctx.arc(x, y - 15, 25, 0, Math.PI * 2);
+
+  ctx.fill();
+
+  // 눈
+
+  ctx.fillStyle = "#333";
+
+  ctx.beginPath();
+
+  ctx.arc(x - 9, y - 18, 3, 0, Math.PI * 2);
+
+  ctx.arc(x + 9, y - 18, 3, 0, Math.PI * 2);
+
+  ctx.fill();
+
+  // 볼
+
+  ctx.fillStyle = "#ffb3c6";
+
+  ctx.beginPath();
+
+  ctx.arc(x - 16, y - 8, 5, 0, Math.PI * 2);
+
+  ctx.arc(x + 16, y - 8, 5, 0, Math.PI * 2);
+
+  ctx.fill();
+
+  // 코
+
+  ctx.fillStyle = "#ff8ba7";
+
+  ctx.beginPath();
+
+  ctx.arc(x, y - 9, 4, 0, Math.PI * 2);
+
+  ctx.fill();
+
+  // 발
+
+  ctx.fillStyle = "#ffffff";
+
+  ctx.beginPath();
+
+  ctx.ellipse(x - 13, y + 39, 11, 7, 0, 0, Math.PI * 2);
+
+  ctx.ellipse(x + 13, y + 39, 11, 7, 0, 0, Math.PI * 2);
+
+  ctx.fill();
+
+}
+
+function drawCarrot(c) {
+
+  ctx.save();
+
+  ctx.translate(c.x, c.y);
+
+  ctx.rotate(0.2);
+
+  ctx.fillStyle = "#ff8a22";
+
+  ctx.beginPath();
+
+  ctx.moveTo(-10, -8);
+
+  ctx.lineTo(10, -8);
+
+  ctx.lineTo(0, 22);
+
+  ctx.closePath();
+
+  ctx.fill();
+
+  ctx.strokeStyle = "#e66b14";
+
+  ctx.lineWidth = 2;
+
+  ctx.beginPath();
+
+  ctx.moveTo(-3, 0);
+
+  ctx.lineTo(3, 0);
+
+  ctx.moveTo(-2, 8);
+
+  ctx.lineTo(2, 8);
+
+  ctx.stroke();
+
+  ctx.strokeStyle = "#39a94c";
+
+  ctx.lineWidth = 5;
+
+  ctx.beginPath();
+
+  ctx.moveTo(0, -8);
+
+  ctx.lineTo(-7, -18);
+
+  ctx.moveTo(0, -8);
+
+  ctx.lineTo(0, -21);
+
+  ctx.moveTo(0, -8);
+
+  ctx.lineTo(8, -18);
+
+  ctx.stroke();
+
+  ctx.restore();
+
+}
+
+function drawObstacle(o) {
+
+  ctx.save();
+
+  ctx.translate(o.x, o.y);
+
+  if (o.type === "block") {
+
+    ctx.fillStyle = "#9b6a4b";
+
+    ctx.fillRect(-22, -22, 44, 44);
+
+    ctx.fillStyle = "#c18a65";
+
+    ctx.fillRect(-17, -17, 34, 10);
+
+  } else if (o.type === "tree") {
+
+    ctx.fillStyle = "#795438";
+
+    ctx.fillRect(-7, 0, 14, 30);
+
+    ctx.fillStyle = "#2e9b60";
+
+    ctx.beginPath();
+
+    ctx.arc(0, -10, 27, 0, Math.PI * 2);
+
+    ctx.fill();
+
+    ctx.fillStyle = "#62c77f";
+
+    ctx.beginPath();
+
+    ctx.arc(-9, -17, 12, 0, Math.PI * 2);
+
+    ctx.fill();
+
+  } else {
+
+    ctx.fillStyle = "#788c9d";
+
+    ctx.beginPath();
+
+    ctx.moveTo(-25, 15);
+
+    ctx.lineTo(-17, -17);
+
+    ctx.lineTo(8, -25);
+
+    ctx.lineTo(25, 5);
+
+    ctx.lineTo(15, 20);
+
+    ctx.closePath();
+
+    ctx.fill();
+
+  }
+
+  ctx.restore();
+
+}
+
+function drawUI() {
+
+  ctx.fillStyle = "#ffffff";
+
+  ctx.font = "bold 25px Arial";
+
+  ctx.fillText("🥕 " + score, 18, 42);
+
+}
+
+function spawnObjects() {
+
+  if (frame % 60 === 0) {
+
+    const l = Math.floor(Math.random() * 3);
+
+    carrots.push({ x: lanes[l], y: 250, lane: l });
+
+  }
+
+  if (frame % 60 === 0) {
+
+    const l = Math.floor(Math.random() * 3);
+
+    const types = ["block", "tree", "rock"];
+
+    obstacles.push({
+
+      x: lanes[l],
+
+      y: 230,
+
+      lane: l,
+
+      type: types[Math.floor(Math.random() * types.length)]
+
+    });
+
+  }
+
+}
+
+function update() {
+
+  if (!running) return;
+
+  frame++;
+
+  speed = 4 + Math.min(score / 20, 3);
+
+  spawnObjects();
+
+  carrots.forEach(c => c.y += speed);
+
+  obstacles.forEach(o => o.y += speed);
+
+  carrots = carrots.filter(c => c.y < H + 30);
+
+  obstacles = obstacles.filter(o => o.y < H + 50);
+
+  if (jumpTime > 0) jumpTime--;
+
+  carrots.forEach((c, i) => {
+
+    if (c.lane === lane && c.y > 475 && c.y < 610) {
+
+      score++;
+
+      carrots.splice(i, 1);
+
+    }
+
+  });
+
+  obstacles.forEach(o => {
+
+    if (o.lane === lane && o.y > 490 && o.y < 585 && jumpTime === 0) {
+
+      endGame();
+
+    }
+
+  });
+
+}
+
+function draw() {
+
+  drawBackground();
+
+  carrots.forEach(drawCarrot);
+
+  obstacles.forEach(drawObstacle);
+
+  drawBunny();
+
+  drawUI();
+
+  if (gameOver) {
+
+    ctx.fillStyle = "#0008";
+
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = "white";
+
+    ctx.textAlign = "center";
+
+    ctx.font = "bold 42px Arial";
+
+    ctx.fillText("GAME OVER", W / 2, 300);
+
+    ctx.font = "bold 25px Arial";
+
+    ctx.fillText("점수: " + score, W / 2, 350);
+
+    ctx.font = "18px Arial";
+
+    ctx.fillText("다시 시작 버튼을 눌러줘!", W / 2, 390);
+
+    ctx.textAlign = "left";
+
+  }
+
+}
+
+function loop() {
+
+  update();
+
+  draw();
+
+  requestAnimationFrame(loop);
+
+}
+
+function moveLeft() {
+
+  if (running && lane > 0) lane--;
+
+  bunny.x = lanes[lane];
+
+}
+
+function moveRight() {
+
+  if (running && lane < 2) lane++;
+
+  bunny.x = lanes[lane];
+
+}
+
+function jump() {
+
+  if (running && jumpTime === 0) jumpTime = 30;
+
+}
+
+function endGame() {
+
+  running = false;
+
+  gameOver = true;
+
+  document.getElementById("startScreen").style.display = "flex";
+
+  document.querySelector(".panel h1").textContent = "게임 종료!";
+
+  document.querySelector(".panel p").textContent = "최종 점수: " + score;
+
+  document.querySelectorAll(".panel p")[1].textContent = "다시 도전해 봐!";
+
+  document.getElementById("startBtn").textContent = "다시 시작";
+
+}
+
+function startGame() {
+
+  score = 0;
+
+  frame = 0;
+
+  lane = 1;
+
+  bunny.x = lanes[1];
+
+  carrots = [];
+
+  obstacles = [];
+
+  jumpTime = 0;
+
+  gameOver = false;
+
+  running = true;
+
+  document.getElementById("startScreen").style.display = "none";
+
+}
+
+document.getElementById("startBtn").addEventListener("click", startGame);
+
+document.getElementById("left").addEventListener("pointerdown", moveLeft);
+
+document.getElementById("right").addEventListener("pointerdown", moveRight);
+
+document.getElementById("jump").addEventListener("pointerdown", jump);
+
+document.addEventListener("keydown", e => {
+
+  if (e.key === "ArrowLeft") moveLeft();
+
+  if (e.key === "ArrowRight") moveRight();
+
+  if (e.key === "ArrowUp" || e.key === " ") jump();
+
+});
+
+let touchX = 0;
+
+let touchY = 0;
+
+canvas.addEventListener("touchstart", e => {
+
+  touchX = e.touches[0].clientX;
+
+  touchY = e.touches[0].clientY;
+
+}, { passive: true });
+
+canvas.addEventListener("touchend", e => {
+
+  const dx = e.changedTouches[0].clientX - touchX;
+
+  const dy = e.changedTouches[0].clientY - touchY;
+
+  if (Math.abs(dx) > Math.abs(dy)) {
+
+    if (dx > 25) moveRight();
+
+    else if (dx < -25) moveLeft();
+
+  } else if (dy < -25) {
+
+    jump();
+
+  }
+
+}, { passive: true });
+
+loop();
+
+</script>
+
+</body>
+
+</html>
